@@ -1,0 +1,21 @@
+[Unit]
+Description=Homey reports analysis page (web server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+Group=pi
+ExecStart=/usr/bin/python3 /opt/homey-reports/homey-reports-server.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homey-reports
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

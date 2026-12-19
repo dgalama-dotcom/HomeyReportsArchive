@@ -1,0 +1,18 @@
+[Unit]
+Description=Archive the daily Homey Overview snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+ExecStart=/usr/bin/python3 /opt/homey-reports/homey-reports-archiver.py
+Environment=PYTHONUNBUFFERED=1
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homey-reports
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=5min

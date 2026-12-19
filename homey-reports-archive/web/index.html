@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homey Reports Archive</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --page:            #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6;   /* blue — default line/metric */
+    --status-good:    #0ca30c;
+    --status-warning: #fab219;
+    --status-serious: #ec835a;
+    --status-critical:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --page:            #0d0d0d;
+      --text-primary:   #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --status-good:    #0ca30c;
+      --status-warning: #fab219;
+      --status-serious: #ec835a;
+      --status-critical:#e66767;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 20px 16px 60px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--text-secondary); font-size: 13px; margin: 0 0 24px; }
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 14px; color: var(--text-primary); }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+  }
+  .tile { text-align: left; }
+  .tile .value { font-size: 26px; font-weight: 600; font-variant-numeric: proportional-nums; }
+  .tile .label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  select, input[type=text], input[type=date] {
+    background: var(--surface-1);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .presets { display: flex; gap: 4px; flex-wrap: wrap; }
+  .presets button {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .presets button.active {
+    background: var(--series-1);
+    color: #fff;
+    border-color: var(--series-1);
+  }
+  svg.chart { width: 100%; height: 220px; overflow: visible; }
+  .axis-label { fill: var(--text-muted); font-size: 11px; }
+  .gridline { stroke: var(--gridline); stroke-width: 1; }
+  .baseline { stroke: var(--baseline); stroke-width: 1; }
+  .line-path { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .end-dot { fill: var(--series-1); }
+  .hover-dot { fill: var(--series-1); stroke: var(--surface-1); stroke-width: 2; }
+  .crosshair { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--text-primary);
+    color: var(--page);
+    font-size: 12px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    transform: translate(-50%, -110%);
+    white-space: nowrap;
+    display: none;
+  }
+  .chart-wrap { position: relative; }
+  .muted { color: var(--text-muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--gridline); vertical-align: top; }
+  th { color: var(--text-muted); font-weight: 500; font-size: 12px; }
+  .event-row .sev { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .sev-crit { background: var(--status-critical); }
+  .sev-warn { background: var(--status-warning); }
+  .sev-info { background: var(--text-muted); }
+  .names { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+  .source-tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-left: 6px;
+  }
+  .applink { color: var(--series-1); cursor: pointer; text-decoration: underline; background: none; border: none; font: inherit; padding: 0; }
+  details > summary { cursor: pointer; }
+  .notice { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Homey Reports Archive</h1>
+  <p class="subtitle" id="subtitle">Loading…</p>
+
+  <div class="card">
+    <h2>Right now</h2>
+    <div class="tiles" id="tiles"></div>
+  </div>
+
+  <div class="card">
+    <h2>Counts over time</h2>
+    <div class="toolbar">
+      <select id="metric"></select>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div class="chart-wrap">
+      <svg class="chart" id="chart" viewBox="0 0 900 220" preserveAspectRatio="none"></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <p class="muted" id="chart-empty" style="display:none;">No data for this period.</p>
+  </div>
+
+  <div class="card">
+    <h2>App version history</h2>
+    <p class="muted">
+      Only available from <strong>November 1, 2026</strong> onward (v1.8.0 of the Homey
+      Overview script) — the 77 retrieved historical reports from before that never
+      recorded per-app versions, so "when did app X update" can't go back any further.
+    </p>
+    <div class="toolbar">
+      <input type="text" id="app-search" placeholder="Search for an app…">
+    </div>
+    <table id="apps-table">
+      <thead><tr><th>App</th><th>Current version</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Events / changes</h2>
+    <div class="toolbar">
+      <select id="event-category">
+        <option value="">All categories</option>
+      </select>
+      <input type="text" id="event-search" placeholder="Search in description…">
+      <input type="date" id="event-from">
+      <span class="muted">to</span>
+      <input type="date" id="event-to">
+      <button class="applink" id="event-reset">reset</button>
+    </div>
+    <table id="events-table">
+      <thead><tr><th style="width:100px">Date</th><th>Event</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted" id="events-empty" style="display:none;">No events found for these filters.</p>
+  </div>
+</div>
+
+<script>
+const METRICS = [
+  ["devices_total", "Devices (total)"],
+  ["apps_total", "Apps (total)"],
+  ["apps_disabled", "Apps disabled"],
+  ["apps_crashed", "Apps crashed"],
+  ["flows_basic_total", "Basic flows (total)"],
+  ["flows_advanced_total", "Advanced flows (total)"],
+  ["flows_basic_broken", "Basic flows broken"],
+  ["flows_advanced_broken", "Advanced flows broken"],
+  ["zwave_total", "Z-Wave devices"],
+  ["zigbee_total", "Zigbee nodes"],
+  ["logicvars_total", "Logic variables"],
+  ["low_battery_total", "Low-battery devices"],
+  ["zones_total", "Zones"],
+  ["users_total", "Users"],
+  ["storage_free_bytes", "Free storage (bytes)"],
+  ["memory_free_bytes", "Free memory (bytes)"],
+];
+
+const CATEGORY_LABELS = {
+  apps: "Apps", flows_basic: "Basic flows", flows_advanced: "Advanced flows",
+  devices_virtual: "Virtual devices", devices_other: "Other devices",
+  zwave: "Z-Wave", zigbee: "Zigbee", logic: "Logic & scripts", zones: "Zones",
+  moods: "Moods", users: "Users", app_version: "App versions", system: "System",
+  app_settings: "App settings", other: "Other",
+};
+
+let currentRange = { from: null, to: null, preset: "90" };
+
+function formatDate(d) {
+  if (!d) return "-";
+  const dt = new Date(d + "T00:00:00");
+  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function todayMinus(days) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+async function api(path, params) {
+  const url = new URL(path, window.location.origin);
+  if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v); });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
+// ---------------------------------------------------------------- Summary
+async function loadSummary() {
+  const data = await api("/api/summary");
+  if (!data.latest) {
+    document.getElementById("subtitle").textContent = "No data yet — run the archiver or the backfill first.";
+    return;
+  }
+  const l = data.latest;
+  document.getElementById("subtitle").textContent =
+    `${data.day_count} day(s) archived, from ${formatDate(data.first_date)} to ${formatDate(l.report_date)}.`;
+
+  const tiles = [
+    ["Apps", l.apps_total],
+    ["Basic flows", l.flows_basic_total],
+    ["Advanced flows", l.flows_advanced_total],
+    ["Devices", l.devices_total],
+    ["Z-Wave", l.zwave_total],
+    ["Zigbee", l.zigbee_total],
+  ];
+  document.getElementById("tiles").innerHTML = tiles.map(([label, value]) => `
+    <div class="tile">
+      <div class="value">${value ?? "–"}</div>
+      <div class="label">${label}</div>
+    </div>
+  `).join("");
+}
+
+// ---------------------------------------------------------------- Chart
+function drawLineChart(svg, tooltipEl, points) {
+  const width = 900, height = 220, margin = { l: 44, r: 12, t: 12, b: 24 };
+  svg.innerHTML = "";
+  if (points.length === 0) return;
+
+  const values = points.map(p => p.value);
+  let min = Math.min(...values), max = Math.max(...values);
+  if (min === max) { min -= 1; max += 1; }
+  const padding = (max - min) * 0.08;
+  min -= padding; max += padding;
+
+  const x = i => margin.l + (i / Math.max(1, points.length - 1)) * (width - margin.l - margin.r);
+  const y = v => height - margin.b - ((v - min) / (max - min)) * (height - margin.t - margin.b);
+
+  const ns = "http://www.w3.org/2000/svg";
+  const make = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  };
+
+  // gridlines (4 horizontal)
+  for (let i = 0; i <= 3; i++) {
+    const v = min + (max - min) * (i / 3);
+    const yy = y(v);
+    svg.appendChild(make("line", { x1: margin.l, x2: width - margin.r, y1: yy, y2: yy, class: "gridline" }));
+    const label = make("text", { x: 4, y: yy + 4, class: "axis-label" });
+    label.textContent = Math.round(v).toLocaleString("en-US");
+    svg.appendChild(label);
+  }
+  svg.appendChild(make("line", { x1: margin.l, x2: width - margin.r, y1: height - margin.b, y2: height - margin.b, class: "baseline" }));
+
+  // x-axis labels: first, middle, last
+  [0, Math.floor((points.length - 1) / 2), points.length - 1].forEach(i => {
+    const label = make("text", { x: x(i), y: height - 6, class: "axis-label", "text-anchor": i === 0 ? "start" : (i === points.length - 1 ? "end" : "middle") });
+    label.textContent = formatDate(points[i].report_date);
+    svg.appendChild(label);
+  });
+
+  // line
+  const d = points.map((p, i) => `${i === 0 ? "M" : "L"} ${x(i)} ${y(p.value)}`).join(" ");
+  svg.appendChild(make("path", { d, class: "line-path" }));
+  const last = points[points.length - 1];
+  svg.appendChild(make("circle", { cx: x(points.length - 1), cy: y(last.value), r: 4, class: "end-dot" }));
+
+  // hover layer
+  const hoverLine = make("line", { x1: 0, x2: 0, y1: margin.t, y2: height - margin.b, class: "crosshair" });
+  hoverLine.style.display = "none";
+  const hoverDot = make("circle", { r: 5, class: "hover-dot" });
+  hoverDot.style.display = "none";
+  svg.appendChild(hoverLine);
+  svg.appendChild(hoverDot);
+
+  const hitArea = make("rect", { x: 0, y: 0, width: width, height: height, fill: "transparent" });
+  svg.appendChild(hitArea);
+
+  hitArea.addEventListener("mousemove", (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const relX = (ev.clientX - rect.left) / rect.width * width;
+    let i = 0, best = Infinity;
+    points.forEach((p, idx) => { const distance = Math.abs(x(idx) - relX); if (distance < best) { best = distance; i = idx; } });
+    const px = x(i), py = y(points[i].value);
+    hoverLine.setAttribute("x1", px); hoverLine.setAttribute("x2", px);
+    hoverLine.style.display = ""; hoverDot.style.display = "";
+    hoverDot.setAttribute("cx", px); hoverDot.setAttribute("cy", py);
+    const svgRect = svg.getBoundingClientRect();
+    tooltipEl.style.left = `${svgRect.left + (px / width) * svgRect.width - svgRect.left + svg.parentElement.offsetLeft}px`;
+    tooltipEl.style.top = `${(py / height) * svgRect.height}px`;
+    tooltipEl.style.display = "block";
+    tooltipEl.textContent = `${formatDate(points[i].report_date)} — ${points[i].value.toLocaleString("en-US")}`;
+  });
+  hitArea.addEventListener("mouseleave", () => {
+    hoverLine.style.display = "none"; hoverDot.style.display = "none"; tooltipEl.style.display = "none";
+  });
+}
+
+async function loadChart() {
+  const metric = document.getElementById("metric").value;
+  const data = await api("/api/timeseries", { metric: metric, from: currentRange.from, to: currentRange.to });
+  const points = data.points.filter(p => p.value !== null);
+  document.getElementById("chart-empty").style.display = points.length ? "none" : "";
+  drawLineChart(document.getElementById("chart"), document.getElementById("tooltip"), points);
+}
+
+function setPreset(days, name) {
+  currentRange.preset = name;
+  currentRange.from = days === null ? null : todayMinus(days);
+  currentRange.to = null;
+  document.querySelectorAll("#presets button").forEach(b => b.classList.toggle("active", b.dataset.name === name));
+  loadChart();
+}
+
+// ---------------------------------------------------------------- Apps
+let allApps = [];
+async function loadApps() {
+  const data = await api("/api/apps");
+  allApps = data.apps;
+  renderAppsTable();
+}
+
+function renderAppsTable() {
+  const search = document.getElementById("app-search").value.trim().toLowerCase();
+  const tbody = document.querySelector("#apps-table tbody");
+  const filtered = allApps.filter(a => (a.app_name || "").toLowerCase().includes(search));
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" class="muted">${allApps.length === 0 ? "No app version data yet (from November 1, 2026)." : "No apps found."}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.map(a => `
+    <tr>
+      <td>${a.app_name ?? a.app_id}</td>
+      <td>${a.version ?? "-"}</td>
+      <td><button class="applink" data-app="${a.app_id}">history</button></td>
+    </tr>
+  `).join("");
+  tbody.querySelectorAll("button[data-app]").forEach(btn => {
+    btn.addEventListener("click", () => showAppHistory(btn.dataset.app, btn));
+  });
+}
+
+async function showAppHistory(appId, button) {
+  const data = await api(`/api/apps/${encodeURIComponent(appId)}`);
+  const rowEl = button.closest("tr");
+  const existing = rowEl.nextElementSibling;
+  if (existing && existing.classList.contains("history-row")) { existing.remove(); return; }
+  const tr = document.createElement("tr");
+  tr.className = "history-row";
+  const list = data.history.map(h => `${formatDate(h.report_date)}: <strong>${h.version ?? "?"}</strong>`).join(" &rarr; ");
+  tr.innerHTML = `<td colspan="3" class="names">${list || "no version changes recorded"}</td>`;
+  rowEl.after(tr);
+}
+
+// ---------------------------------------------------------------- Events
+async function loadEvents() {
+  const data = await api("/api/events", {
+    from: document.getElementById("event-from").value,
+    to: document.getElementById("event-to").value,
+    category: document.getElementById("event-category").value,
+    q: document.getElementById("event-search").value,
+    limit: 500,
+  });
+  const tbody = document.querySelector("#events-table tbody");
+  document.getElementById("events-empty").style.display = data.events.length ? "none" : "";
+  tbody.innerHTML = data.events.map(ev => {
+    const sevClass = ev.severity === "crit" ? "sev-crit" : (ev.severity === "warn" ? "sev-warn" : "sev-info");
+    const names = Array.isArray(ev.names) ? ev.names.join(", ") : "";
+    return `
+      <tr class="event-row">
+        <td>${formatDate(ev.report_date)}</td>
+        <td>
+          <span class="sev ${sevClass}"></span>${ev.description}
+          <span class="source-tag">${ev.source === "backfill" ? "email archive" : "live"}</span>
+          ${names ? `<div class="names">${names}</div>` : ""}
+        </td>
+      </tr>`;
+  }).join("");
+}
+
+// ---------------------------------------------------------------- Init
+async function init() {
+  document.getElementById("metric").innerHTML = METRICS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  document.getElementById("metric").addEventListener("change", loadChart);
+
+  document.getElementById("presets").innerHTML = [
+    ["30", "30d"], ["90", "90d"], ["365", "1 year"], ["all", "All"],
+  ].map(([days, label]) => `<button data-name="${days}">${label}</button>`).join("");
+  document.querySelectorAll("#presets button").forEach(b => {
+    b.addEventListener("click", () => setPreset(b.dataset.name === "all" ? null : parseInt(b.dataset.name, 10), b.dataset.name));
+  });
+
+  document.getElementById("event-category").innerHTML += Object.entries(CATEGORY_LABELS)
+    .map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  ["event-category", "event-search", "event-from", "event-to"].forEach(id =>
+    document.getElementById(id).addEventListener("input", loadEvents));
+  document.getElementById("event-reset").addEventListener("click", () => {
+    document.getElementById("event-category").value = "";
+    document.getElementById("event-search").value = "";
+    document.getElementById("event-from").value = "";
+    document.getElementById("event-to").value = "";
+    loadEvents();
+  });
+  document.getElementById("app-search").addEventListener("input", renderAppsTable);
+
+  await loadSummary();
+  setPreset(90, "90");
+  await loadApps();
+  await loadEvents();
+}
+
+init().catch(e => {
+  document.getElementById("subtitle").textContent = "Could not load: " + e.message;
+  console.error(e);
+});
+</script>
+</body>
+</html>

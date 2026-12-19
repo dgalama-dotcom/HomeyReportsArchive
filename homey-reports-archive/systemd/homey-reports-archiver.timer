@@ -1,0 +1,10 @@
+[Unit]
+Description=Archive the Homey Overview snapshot every day at 08:10 (10 min after the email)
+
+[Timer]
+OnCalendar=*-*-* 08:10:00
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
